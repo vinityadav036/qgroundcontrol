@@ -6,8 +6,11 @@ find_package(OpenCV REQUIRED)
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
-        YOLODetector.h
-        YOLODetector.cc
+        AIManager.h
+        AIManager.cc
+        AIBackend.h
+        ONNXBackend.h
+        ONNXBackend.cc
         DetectionTypes.h
 )
 

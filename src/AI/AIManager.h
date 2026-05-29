@@ -5,30 +5,28 @@
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtCore/QLoggingCategory>
-
-#include <onnxruntime_cxx_api.h>
-#include <opencv2/opencv.hpp>
 #include <atomic>
 #include <memory>
 #include <vector>
-#include <string>
 
+#include <opencv2/opencv.hpp>
 #include "DetectionTypes.h"
+#include "AIBackend.h"
 
-Q_DECLARE_LOGGING_CATEGORY(YOLODetectorLog)
+Q_DECLARE_LOGGING_CATEGORY(AIManagerLog)
 
-class YOLODetector : public QObject
+class AIManager : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList detections READ getDetections NOTIFY qmlDetectionsChanged)
 
 public:
-    explicit YOLODetector(QObject* parent = nullptr);
-    ~YOLODetector() override = default;
+    explicit AIManager(QObject* parent = nullptr);
+    ~AIManager() override = default;
 
-    static YOLODetector* instance();
+    static AIManager* instance();
 
-    [[nodiscard]] bool loadModel(const QString& modelPath);
+    void init();
     void detect(const cv::Mat& frame);
 
     QVariantList getDetections() const { return _qmlDetections; }
@@ -41,14 +39,7 @@ private slots:
     void _updateQmlDetections(const std::vector<Detection>& detections);
 
 private:
-    std::vector<Detection> _processFrame(const cv::Mat& frame);
-    Ort::Env _env;
-    Ort::SessionOptions _sessionOptions;
-    std::unique_ptr<Ort::Session> _session;
+    std::unique_ptr<AIBackend> _backend;
     std::atomic<bool> _isInferring{false};
-
-    std::string _inputName;
-    std::string _outputName;
-    std::vector<int64_t> _inputShape;
     QVariantList _qmlDetections;
 };

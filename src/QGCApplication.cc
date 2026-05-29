@@ -43,7 +43,7 @@
 #include "Vehicle.h"
 #include "VehicleComponent.h"
 #include "VideoManager.h"
-#include "YOLODetector.h"
+#include "AI/AIManager.h"
 
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialLink.h"
@@ -246,10 +246,10 @@ void QGCApplication::init()
         _initForNormalAppBoot();
     }
 
-    // Basic model loading test
-    YOLODetector *detector = new YOLODetector(this);
-    detector->loadModel(QStringLiteral("/home/vinit/qgroundcontrol/AI/yolov8n.onnx"));
-    qmlRegisterSingletonInstance("QGroundControl.AI", 1, 0, "YOLODetector", detector);
+    // Initialize AI Manager
+    AIManager *aiManager = new AIManager(this);
+    aiManager->init();
+    qmlRegisterSingletonInstance("QGroundControl.AI", 1, 0, "AIManager", aiManager);
 }
 
 bool QGCApplication::_initVideo()

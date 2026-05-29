@@ -1,29 +1,21 @@
-#include "YOLODetector.h"
-
+#include "ONNXBackend.h"
 #include <QtCore/QDebug>
-#include <QtConcurrent/QtConcurrent>
 #include <iostream>
 #include <opencv2/dnn.hpp>
 
-QGC_LOGGING_CATEGORY(YOLODetectorLog, "qgc.ai.yolodetector")
+Q_LOGGING_CATEGORY(ONNXBackendLog, "qgc.ai.onnxbackend")
 
-static YOLODetector* s_instance = nullptr;
-
-YOLODetector::YOLODetector(QObject* parent)
-    : QObject(parent)
-    , _env(ORT_LOGGING_LEVEL_WARNING, "YOLODetector")
+ONNXBackend::ONNXBackend()
+    : _env(ORT_LOGGING_LEVEL_WARNING, "ONNXBackend")
 {
-    s_instance = this;
-    qRegisterMetaType<std::vector<Detection>>("std::vector<Detection>");
-    connect(this, &YOLODetector::detectionsUpdated, this, &YOLODetector::_updateQmlDetections, Qt::QueuedConnection);
 }
 
-YOLODetector* YOLODetector::instance()
+bool ONNXBackend::isLoaded() const
 {
-    return s_instance;
+    return _session != nullptr;
 }
 
-bool YOLODetector::loadModel(const QString& modelPath)
+bool ONNXBackend::loadModel(const QString& modelPath)
 {
     try {
 #ifdef _WIN32
@@ -47,21 +39,19 @@ bool YOLODetector::loadModel(const QString& modelPath)
         auto tensor_info = type_info.GetTensorTypeAndShapeInfo();
         _inputShape = tensor_info.GetShape();
 
-        // Handle dynamic batch size if present
         if (_inputShape.size() == 4 && _inputShape[0] == -1) {
             _inputShape[0] = 1;
         }
 
-        qCDebug(YOLODetectorLog) << "YOLO MODEL LOADED. Input:" << _inputName.c_str() << "Output:" << _outputName.c_str();
-        std::cout << "YOLO MODEL LOADED\n";
+        qCDebug(ONNXBackendLog) << "ONNX MODEL LOADED. Input:" << _inputName.c_str() << "Output:" << _outputName.c_str();
         return true;
     } catch (const Ort::Exception& e) {
-        qCCritical(YOLODetectorLog) << "Failed to load model:" << e.what();
+        qCCritical(ONNXBackendLog) << "Failed to load ONNX model:" << e.what();
         return false;
     }
 }
 
-std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
+std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
 {
     std::vector<Detection> detections;
     if (!_session || frame.empty() || _inputShape.size() != 4) {
@@ -89,13 +79,11 @@ std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
 
     if (outShape.size() != 3) return detections;
 
-    // YOLOv8 output is usually [1, 84, 8400]
     int numClasses = outShape[1] - 4;
     int numAnchors = outShape[2];
     
     bool isTransposed = false;
     if (outShape[1] > outShape[2]) {
-        // [1, 8400, 84] format
         numClasses = outShape[2] - 4;
         numAnchors = outShape[1];
         isTransposed = true;
@@ -109,7 +97,6 @@ std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
     float y_scale = static_cast<float>(frame.rows) / inputHeight;
 
     if (!isTransposed) {
-        // [1, 84, 8400]
         for (int i = 0; i < numAnchors; ++i) {
             float maxScore = 0;
             int bestClass = -1;
@@ -137,7 +124,6 @@ std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
             }
         }
     } else {
-        // [1, 8400, 84]
         for (int i = 0; i < numAnchors; ++i) {
             const float* row = outData + i * outShape[2];
             float maxScore = 0;
@@ -174,49 +160,12 @@ std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
         Detection det;
         det.classId = classIds[idx];
         det.confidence = confidences[idx];
-        det.x = boxes[idx].x;
-        det.y = boxes[idx].y;
-        det.width = boxes[idx].width;
-        det.height = boxes[idx].height;
+        det.x = static_cast<float>(boxes[idx].x) / frame.cols;
+        det.y = static_cast<float>(boxes[idx].y) / frame.rows;
+        det.width = static_cast<float>(boxes[idx].width) / frame.cols;
+        det.height = static_cast<float>(boxes[idx].height) / frame.rows;
         detections.push_back(det);
     }
 
     return detections;
-}
-
-void YOLODetector::_updateQmlDetections(const std::vector<Detection>& detections)
-{
-    QVariantList list;
-    for (const auto& d : detections) {
-        QVariantMap map;
-        map["classId"] = d.classId;
-        map["confidence"] = d.confidence;
-        map["x"] = d.x;
-        map["y"] = d.y;
-        map["width"] = d.width;
-        map["height"] = d.height;
-        list.append(map);
-    }
-    _qmlDetections = list;
-    emit qmlDetectionsChanged();
-}
-
-void YOLODetector::detect(const cv::Mat& frame)
-{
-    if (!_session || _isInferring.load(std::memory_order_acquire)) {
-        return;
-    }
-    
-    _isInferring.store(true, std::memory_order_release);
-    
-    cv::Mat frameCopy = frame.clone();
-    
-    QtConcurrent::run([this, frameCopy]() {
-        auto detections = _processFrame(frameCopy);
-        if (!detections.empty()) {
-            qCDebug(YOLODetectorLog) << "Detected" << detections.size() << "objects!";
-            emit detectionsUpdated(detections);
-        }
-        _isInferring.store(false, std::memory_order_release);
-    });
 }

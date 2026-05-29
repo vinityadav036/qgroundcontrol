@@ -26,7 +26,7 @@
 #include <gst/gst.h>
 #include <gst/video/video.h>
 
-#include "AI/YOLODetector.h"
+#include "AI/AIManager.h"
 #include <opencv2/opencv.hpp>
 
 QGC_LOGGING_CATEGORY(GstVideoReceiverLog, "Video.GStreamer.GstVideoReceiver")
@@ -1698,7 +1698,7 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
         if (info->type & GST_PAD_PROBE_TYPE_BUFFER) {
             GstBuffer *buffer = gst_pad_probe_info_get_buffer(info);
             if (buffer) {
-                if (auto detector = YOLODetector::instance()) {
+                if (auto aiManager = AIManager::instance()) {
                     GstMapInfo map;
                     if (gst_buffer_map(buffer, &map, GST_MAP_READ)) {
                         GstCaps *caps = gst_pad_get_current_caps(pad);
@@ -1735,7 +1735,7 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
                                         break;
                                 }
                                 if (!frame.empty()) {
-                                    detector->detect(frame);
+                                    aiManager->detect(frame);
                                 }
                             }
                             gst_caps_unref(caps);

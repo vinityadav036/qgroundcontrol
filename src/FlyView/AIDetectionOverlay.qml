@@ -6,7 +6,7 @@ Item {
     anchors.fill: parent
 
     Repeater {
-        model: YOLODetector.detections
+        model: AIManager.detections
 
         Rectangle {
             property real normX: modelData.x
