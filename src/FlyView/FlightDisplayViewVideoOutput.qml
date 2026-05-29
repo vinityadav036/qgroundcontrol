@@ -26,4 +26,8 @@ VideoOutput {
             });
         }
     }
+
+    AIDetectionOverlay {
+        anchors.fill: parent
+    }
 }

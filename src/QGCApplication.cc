@@ -12,6 +12,7 @@
 #include "QGCNetworkHelper.h"
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQml/QQmlContext>
+#include <QtQml/qqml.h>
 #include <QtQuick/QQuickImageProvider>
 #include <QtQuick/QQuickWindow>
 #include <QtQuickControls2/QQuickStyle>
@@ -248,6 +249,7 @@ void QGCApplication::init()
     // Basic model loading test
     YOLODetector *detector = new YOLODetector(this);
     detector->loadModel(QStringLiteral("/home/vinit/qgroundcontrol/AI/yolov8n.onnx"));
+    qmlRegisterSingletonInstance("QGroundControl.AI", 1, 0, "YOLODetector", detector);
 }
 
 bool QGCApplication::_initVideo()

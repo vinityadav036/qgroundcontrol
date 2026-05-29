@@ -15,6 +15,7 @@ YOLODetector::YOLODetector(QObject* parent)
 {
     s_instance = this;
     qRegisterMetaType<std::vector<Detection>>("std::vector<Detection>");
+    connect(this, &YOLODetector::detectionsUpdated, this, &YOLODetector::_updateQmlDetections, Qt::QueuedConnection);
 }
 
 YOLODetector* YOLODetector::instance()
@@ -181,6 +182,23 @@ std::vector<Detection> YOLODetector::_processFrame(const cv::Mat& frame)
     }
 
     return detections;
+}
+
+void YOLODetector::_updateQmlDetections(const std::vector<Detection>& detections)
+{
+    QVariantList list;
+    for (const auto& d : detections) {
+        QVariantMap map;
+        map["classId"] = d.classId;
+        map["confidence"] = d.confidence;
+        map["x"] = d.x;
+        map["y"] = d.y;
+        map["width"] = d.width;
+        map["height"] = d.height;
+        list.append(map);
+    }
+    _qmlDetections = list;
+    emit qmlDetectionsChanged();
 }
 
 void YOLODetector::detect(const cv::Mat& frame)
