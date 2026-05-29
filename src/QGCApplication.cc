@@ -247,9 +247,7 @@ void QGCApplication::init()
     }
 
     // Initialize AI Manager
-    AIManager *aiManager = new AIManager(this);
-    aiManager->init();
-    qmlRegisterSingletonInstance("QGroundControl.AI", 1, 0, "AIManager", aiManager);
+    AIManager::instance().init();
 }
 
 bool QGCApplication::_initVideo()
@@ -276,6 +274,8 @@ void QGCApplication::_initForNormalAppBoot()
     MultiVehicleManager::instance()->init();
     _qmlAppEngine = QGCCorePlugin::instance()->createQmlApplicationEngine(this);
     QObject::connect(_qmlAppEngine, &QQmlApplicationEngine::objectCreationFailed, this, QCoreApplication::quit, Qt::QueuedConnection);
+
+    _qmlAppEngine->rootContext()->setContextProperty("AIManager", &AIManager::instance());
 
     // Must register before createRootWindow — root QML references QGCColoredImage which resolves image://coloredsvg/... at load time.
     _qmlAppEngine->addImageProvider(_qgcImageProviderId, new QGCImageProvider());

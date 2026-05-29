@@ -1,9 +1,10 @@
+#include <QLoggingCategory>
 #include "ONNXBackend.h"
 #include <QtCore/QDebug>
 #include <iostream>
 #include <opencv2/dnn.hpp>
 
-Q_LOGGING_CATEGORY(ONNXBackendLog, "qgc.ai.onnxbackend")
+
 
 ONNXBackend::ONNXBackend()
     : _env(ORT_LOGGING_LEVEL_WARNING, "ONNXBackend")
@@ -43,18 +44,20 @@ bool ONNXBackend::loadModel(const QString& modelPath)
             _inputShape[0] = 1;
         }
 
-        qCDebug(ONNXBackendLog) << "ONNX MODEL LOADED. Input:" << _inputName.c_str() << "Output:" << _outputName.c_str();
+        qDebug() << "ONNX MODEL LOADED. Input:" << _inputName.c_str() << "Output:" << _outputName.c_str();
         return true;
     } catch (const Ort::Exception& e) {
-        qCCritical(ONNXBackendLog) << "Failed to load ONNX model:" << e.what();
+        qCritical() << "Failed to load ONNX model:" << e.what();
         return false;
     }
 }
 
 std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
 {
+    qDebug() << "ONNXBackend: Processing frame" << frame.cols << "x" << frame.rows;
     std::vector<Detection> detections;
     if (!_session || frame.empty() || _inputShape.size() != 4) {
+        qWarning() << "ONNXBackend: Invalid session or frame or shape!";
         return detections;
     }
 
@@ -72,12 +75,23 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
 
     auto outputTensors = _session->Run(Ort::RunOptions{nullptr}, inputNodeNames.data(), &inputTensor, 1, outputNodeNames.data(), 1);
 
-    if (outputTensors.empty()) return detections;
+    if (outputTensors.empty()) {
+        qWarning() << "ONNXBackend: No output tensors!";
+        return detections;
+    }
 
     float* outData = outputTensors[0].GetTensorMutableData<float>();
     auto outShape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
 
-    if (outShape.size() != 3) return detections;
+    qDebug() << "ONNXBackend: Inference success. Output shape size:" << outShape.size() 
+             << "dims:" << (outShape.size() > 0 ? outShape[0] : 0) 
+             << (outShape.size() > 1 ? outShape[1] : 0) 
+             << (outShape.size() > 2 ? outShape[2] : 0);
+
+    if (outShape.size() != 3) {
+        qWarning() << "ONNXBackend: Invalid output shape!";
+        return detections;
+    }
 
     int numClasses = outShape[1] - 4;
     int numAnchors = outShape[2];
@@ -88,6 +102,9 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
         numAnchors = outShape[1];
         isTransposed = true;
     }
+
+    qDebug() << "ONNXBackend: numClasses:" << numClasses << "numAnchors:" << numAnchors << "isTransposed:" << isTransposed;
+    float globalMaxScore = 0;
 
     std::vector<int> classIds;
     std::vector<float> confidences;
@@ -122,6 +139,7 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
                 confidences.push_back(maxScore);
                 boxes.push_back(cv::Rect(left, top, width, height));
             }
+            if (maxScore > globalMaxScore) globalMaxScore = maxScore;
         }
     } else {
         for (int i = 0; i < numAnchors; ++i) {
@@ -150,8 +168,11 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
                 confidences.push_back(maxScore);
                 boxes.push_back(cv::Rect(left, top, width, height));
             }
+            if (maxScore > globalMaxScore) globalMaxScore = maxScore;
         }
     }
+    
+    qDebug() << "ONNXBackend: Global max score across all anchors:" << globalMaxScore << "Total raw boxes above threshold:" << boxes.size();
 
     std::vector<int> indices;
     cv::dnn::NMSBoxes(boxes, confidences, 0.25f, 0.45f, indices);

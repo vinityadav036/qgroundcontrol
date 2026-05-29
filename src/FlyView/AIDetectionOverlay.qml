@@ -1,5 +1,4 @@
 import QtQuick
-import QGroundControl.AI
 
 Item {
     id: overlayRoot

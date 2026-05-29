@@ -1,9 +1,10 @@
 #pragma once
-
+#include <QLoggingCategory>
 #include "AIBackend.h"
 #include <onnxruntime_cxx_api.h>
 #include <memory>
 #include <string>
+
 
 class ONNXBackend : public AIBackend
 {

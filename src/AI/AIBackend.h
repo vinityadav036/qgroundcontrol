@@ -2,9 +2,11 @@
 
 #include <QtCore/QString>
 #include <vector>
-#include <opencv2/opencv.hpp>
-#include "DetectionTypes.h"
 
+#include "DetectionTypes.h"
+namespace cv {
+class Mat;
+}
 class AIBackend
 {
 public:

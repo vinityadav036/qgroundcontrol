@@ -27,7 +27,6 @@
 #include <gst/video/video.h>
 
 #include "AI/AIManager.h"
-#include <opencv2/opencv.hpp>
 
 QGC_LOGGING_CATEGORY(GstVideoReceiverLog, "Video.GStreamer.GstVideoReceiver")
 
@@ -1698,7 +1697,8 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
         if (info->type & GST_PAD_PROBE_TYPE_BUFFER) {
             GstBuffer *buffer = gst_pad_probe_info_get_buffer(info);
             if (buffer) {
-                if (auto aiManager = AIManager::instance()) {
+                {
+                    auto& aiManager = AIManager::instance();
                     GstMapInfo map;
                     if (gst_buffer_map(buffer, &map, GST_MAP_READ)) {
                         GstCaps *caps = gst_pad_get_current_caps(pad);
@@ -1707,36 +1707,25 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
                             if (gst_video_info_from_caps(&vinfo, caps)) {
                                 int w = GST_VIDEO_INFO_WIDTH(&vinfo);
                                 int h = GST_VIDEO_INFO_HEIGHT(&vinfo);
-                                cv::Mat frame;
+                                qCDebug(GstVideoReceiverLog) << "AI Intercept: GStreamer frame size:" << w << "x" << h << "format:" << GST_VIDEO_INFO_FORMAT(&vinfo);
+                                AIManager::VideoFormat aiFmt = AIManager::VideoFormat::UNKNOWN;
                                 switch (GST_VIDEO_INFO_FORMAT(&vinfo)) {
-                                    case GST_VIDEO_FORMAT_NV12: {
-                                        cv::Mat nv12(h * 3 / 2, w, CV_8UC1, map.data);
-                                        cv::cvtColor(nv12, frame, cv::COLOR_YUV2BGR_NV12);
+                                    case GST_VIDEO_FORMAT_NV12:
+                                        aiFmt = AIManager::VideoFormat::NV12;
                                         break;
-                                    }
-                                    case GST_VIDEO_FORMAT_RGB: {
-                                        cv::Mat rgb(h, w, CV_8UC3, map.data);
-                                        cv::cvtColor(rgb, frame, cv::COLOR_RGB2BGR);
+                                    case GST_VIDEO_FORMAT_RGB:
+                                        aiFmt = AIManager::VideoFormat::RGB;
                                         break;
-                                    }
-                                    case GST_VIDEO_FORMAT_RGBA: {
-                                        cv::Mat rgba(h, w, CV_8UC4, map.data);
-                                        cv::cvtColor(rgba, frame, cv::COLOR_RGBA2BGR);
+                                    case GST_VIDEO_FORMAT_RGBA:
+                                        aiFmt = AIManager::VideoFormat::RGBA;
                                         break;
-                                    }
-                                    case GST_VIDEO_FORMAT_I420: {
-                                        cv::Mat yuv(h * 3 / 2, w, CV_8UC1, map.data);
-                                        cv::cvtColor(yuv, frame, cv::COLOR_YUV2BGR_I420);
+                                    case GST_VIDEO_FORMAT_I420:
+                                        aiFmt = AIManager::VideoFormat::I420;
                                         break;
-                                    }
                                     default:
-                                        // Just wrap it if format is unknown to keep it safe
-                                        frame = cv::Mat(1, map.size, CV_8UC1, map.data);
                                         break;
                                 }
-                                if (!frame.empty()) {
-                                    aiManager->detect(frame);
-                                }
+                                aiManager.detect(map.data, map.size, w, h, aiFmt);
                             }
                             gst_caps_unref(caps);
                         }
