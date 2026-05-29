@@ -40,6 +40,7 @@ Rectangle {
     }
 
     CaptureSession {
+        id:     captureSession
         camera: Camera {
             id:             camera
             cameraDevice:   mediaDevices.findCameraDevice(_videoManager.uvcVideoSourceID)
@@ -64,5 +65,15 @@ Rectangle {
         id:             videoOutput
         anchors.fill:   parent
         fillMode:       VideoOutput.PreserveAspectCrop
+
+        AIDetectionOverlay {
+            anchors.fill: parent
+        }
+
+        Component.onCompleted: {
+            if (AIManager && videoOutput.videoSink) {
+                AIManager.attachVideoSink(videoOutput.videoSink)
+            }
+        }
     }
 }

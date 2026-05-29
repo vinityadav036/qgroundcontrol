@@ -114,7 +114,13 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
     float y_scale = static_cast<float>(frame.rows) / inputHeight;
 
     if (!isTransposed) {
+        qDebug() << "ONNXBackend: YOLO tensor appears non-transposed";
         for (int i = 0; i < numAnchors; ++i) {
+            float cx = outData[0 * numAnchors + i];
+            float cy = outData[1 * numAnchors + i];
+            float w = outData[2 * numAnchors + i];
+            float h = outData[3 * numAnchors + i];
+
             float maxScore = 0;
             int bestClass = -1;
             for (int c = 0; c < numClasses; ++c) {
@@ -124,12 +130,12 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
                     bestClass = c;
                 }
             }
-            if (maxScore > 0.25f) {
-                float cx = outData[0 * numAnchors + i];
-                float cy = outData[1 * numAnchors + i];
-                float w = outData[2 * numAnchors + i];
-                float h = outData[3 * numAnchors + i];
-                
+            
+            if (i < 5) {
+                qDebug() << "ONNXBackend: Anchor" << i << ":" << cx << cy << w << h << "score:" << maxScore << "class:" << bestClass;
+            }
+
+            if (maxScore > 0.01f) {
                 int left = static_cast<int>((cx - w / 2) * x_scale);
                 int top = static_cast<int>((cy - h / 2) * y_scale);
                 int width = static_cast<int>(w * x_scale);
@@ -142,8 +148,14 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
             if (maxScore > globalMaxScore) globalMaxScore = maxScore;
         }
     } else {
+        qDebug() << "ONNXBackend: YOLO tensor appears transposed";
         for (int i = 0; i < numAnchors; ++i) {
             const float* row = outData + i * outShape[2];
+            float cx = row[0];
+            float cy = row[1];
+            float w = row[2];
+            float h = row[3];
+
             float maxScore = 0;
             int bestClass = -1;
             for (int c = 0; c < numClasses; ++c) {
@@ -153,12 +165,12 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
                     bestClass = c;
                 }
             }
-            if (maxScore > 0.25f) {
-                float cx = row[0];
-                float cy = row[1];
-                float w = row[2];
-                float h = row[3];
-                
+            
+            if (i < 5) {
+                qDebug() << "ONNXBackend: Anchor" << i << ":" << cx << cy << w << h << "score:" << maxScore << "class:" << bestClass;
+            }
+
+            if (maxScore > 0.01f) {
                 int left = static_cast<int>((cx - w / 2) * x_scale);
                 int top = static_cast<int>((cy - h / 2) * y_scale);
                 int width = static_cast<int>(w * x_scale);
@@ -175,7 +187,8 @@ std::vector<Detection> ONNXBackend::processFrame(const cv::Mat& frame)
     qDebug() << "ONNXBackend: Global max score across all anchors:" << globalMaxScore << "Total raw boxes above threshold:" << boxes.size();
 
     std::vector<int> indices;
-    cv::dnn::NMSBoxes(boxes, confidences, 0.25f, 0.45f, indices);
+    cv::dnn::NMSBoxes(boxes, confidences, 0.01f, 0.45f, indices);
+    qDebug() << "ONNXBackend: Total boxes after NMS:" << indices.size();
 
     for (int idx : indices) {
         Detection det;

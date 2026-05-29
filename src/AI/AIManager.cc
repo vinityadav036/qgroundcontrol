@@ -3,6 +3,7 @@
 #include <opencv2/opencv.hpp>
 #include <QtCore/QDebug>
 #include <QtConcurrent/QtConcurrent>
+#include <QtGui/QImage>
 
 Q_LOGGING_CATEGORY(AIManagerLog, "qgc.ai.manager")
 
@@ -103,4 +104,39 @@ void AIManager::detect(const uint8_t* data, size_t dataSize, int width, int heig
         emit detectionsUpdated(detections);
         _isInferring.store(false, std::memory_order_release);
     });
+}
+
+void AIManager::attachVideoSink(QVideoSink* sink)
+{
+    if (_videoSink == sink) {
+        return;
+    }
+
+    if (_videoSink) {
+        disconnect(_videoSink, &QVideoSink::videoFrameChanged, this, &AIManager::_onVideoFrameChanged);
+    }
+
+    _videoSink = sink;
+
+    if (_videoSink) {
+        connect(_videoSink, &QVideoSink::videoFrameChanged, this, &AIManager::_onVideoFrameChanged);
+        qCDebug(AIManagerLog) << "AIManager: attached to new QVideoSink";
+    }
+}
+
+void AIManager::_onVideoFrameChanged(const QVideoFrame &frame)
+{
+    if (!frame.isValid()) {
+        return;
+    }
+
+    QImage img = frame.toImage();
+    if (img.isNull()) {
+        qCDebug(AIManagerLog) << "AIManager: QVideoFrame::toImage() returned null";
+        return;
+    }
+
+    img = img.convertToFormat(QImage::Format_RGBA8888);
+    qCDebug(AIManagerLog) << "AIManager: QML videoSink frame received" << img.width() << "x" << img.height();
+    detect(img.constBits(), img.sizeInBytes(), img.width(), img.height(), VideoFormat::RGBA);
 }

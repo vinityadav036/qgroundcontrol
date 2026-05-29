@@ -5,6 +5,8 @@
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtCore/QLoggingCategory>
+#include <QtMultimedia/QVideoSink>
+#include <QtMultimedia/QVideoFrame>
 
 #include <atomic>
 #include <memory>
@@ -26,6 +28,8 @@ class AIManager : public QObject
         NOTIFY qmlDetectionsChanged
     )
 
+
+
 public:
     static AIManager& instance();
 
@@ -36,6 +40,7 @@ public:
 
     void init();
 
+
     enum class VideoFormat {
         NV12,
         RGB,
@@ -43,6 +48,8 @@ public:
         I420,
         UNKNOWN
     };
+
+    Q_INVOKABLE void attachVideoSink(QVideoSink* sink);
 
     void detect(const uint8_t* data, size_t dataSize, int width, int height, VideoFormat format);
 
@@ -63,6 +70,9 @@ private slots:
         const std::vector<Detection>& detections
     );
 
+private slots:
+    void _onVideoFrameChanged(const QVideoFrame &frame);
+
 private:
     explicit AIManager(QObject* parent = nullptr);
 
@@ -71,4 +81,6 @@ private:
     std::atomic<bool> _isInferring{false};
 
     QVariantList _qmlDetections;
+
+    QVideoSink* _videoSink = nullptr;
 };

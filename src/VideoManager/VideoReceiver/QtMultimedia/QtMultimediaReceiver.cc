@@ -21,7 +21,7 @@ QtMultimediaReceiver::QtMultimediaReceiver(QObject *parent)
     , _captureSession(new QMediaCaptureSession(this))
     , _mediaRecorder(new QMediaRecorder(this))
 {
-    // qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO << this;
+    qCDebug(QtMultimediaReceiverLog) << "QtMultimediaReceiver initialized" << this;
 
     _captureSession->setRecorder(_mediaRecorder);
 
@@ -189,7 +189,7 @@ void QtMultimediaReceiver::stop()
 
 void QtMultimediaReceiver::startDecoding(void *sink)
 {
-    qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO;
+    qCDebug(QtMultimediaReceiverLog) << Q_FUNC_INFO << "QVideoSink connected";
 
     if (!sink) {
         qCCritical(QtMultimediaReceiverLog) << "VideoSink is NULL";
@@ -211,6 +211,7 @@ void QtMultimediaReceiver::startDecoding(void *sink)
     });
     _videoFrameUpdater = connect(_videoSink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
         if (frame.isValid()) {
+            qCDebug(QtMultimediaReceiverLog) << "videoFrameChanged signal fired";
             _frameTimer.start();
             
             QImage img = frame.toImage();
@@ -220,13 +221,18 @@ void QtMultimediaReceiver::startDecoding(void *sink)
                 qCDebug(QtMultimediaReceiverLog) << "QtMultimedia AI frame received" << img.width() << "x" << img.height() << "format: RGBA";
                 aiManager.detect(img.constBits(), img.sizeInBytes(), img.width(), img.height(), AIManager::VideoFormat::RGBA);
                 qCDebug(QtMultimediaReceiverLog) << "AIManager dispatch confirmation from QtMultimedia";
+            } else {
+                qCDebug(QtMultimediaReceiverLog) << "QVideoFrame::toImage() failed or returned null image!";
             }
+        } else {
+            qCDebug(QtMultimediaReceiverLog) << "Received invalid QVideoFrame";
         }
     });
     _rhi = _videoSink->rhi();
     _videoSink->setSubtitleText("");
 
     _mediaPlayer->setVideoSink(_videoSink);
+    _captureSession->setVideoSink(_videoSink);
 
     qCDebug(QtMultimediaReceiverLog) << "Decoding";
 
@@ -244,7 +250,9 @@ void QtMultimediaReceiver::stopDecoding()
     }
 
     (void) disconnect(_videoSizeUpdater);
+    (void) disconnect(_videoFrameUpdater);
     _mediaPlayer->setVideoSink(nullptr);
+    _captureSession->setVideoSink(nullptr);
     _videoSink = nullptr;
 
     qCDebug(QtMultimediaReceiverLog) << "Stopped Decoding";
