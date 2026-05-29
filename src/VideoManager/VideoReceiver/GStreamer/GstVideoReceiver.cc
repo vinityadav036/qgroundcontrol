@@ -26,6 +26,9 @@
 #include <gst/gst.h>
 #include <gst/video/video.h>
 
+#include "AI/YOLODetector.h"
+#include <opencv2/opencv.hpp>
+
 QGC_LOGGING_CATEGORY(GstVideoReceiverLog, "Video.GStreamer.GstVideoReceiver")
 
 #if defined(QGC_HAS_GST_GLMEMORY_GPU_PATH) || defined(QGC_HAS_GST_D3D11_GPU_PATH) || defined(QGC_HAS_GST_D3D12_GPU_PATH)
@@ -1690,6 +1693,58 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
         }
 
         pThis->_noteVideoSinkFrame();
+
+        // Extract buffer for AI processing
+        if (info->type & GST_PAD_PROBE_TYPE_BUFFER) {
+            GstBuffer *buffer = gst_pad_probe_info_get_buffer(info);
+            if (buffer) {
+                if (auto detector = YOLODetector::instance()) {
+                    GstMapInfo map;
+                    if (gst_buffer_map(buffer, &map, GST_MAP_READ)) {
+                        GstCaps *caps = gst_pad_get_current_caps(pad);
+                        if (caps) {
+                            GstVideoInfo vinfo;
+                            if (gst_video_info_from_caps(&vinfo, caps)) {
+                                int w = GST_VIDEO_INFO_WIDTH(&vinfo);
+                                int h = GST_VIDEO_INFO_HEIGHT(&vinfo);
+                                cv::Mat frame;
+                                switch (GST_VIDEO_INFO_FORMAT(&vinfo)) {
+                                    case GST_VIDEO_FORMAT_NV12: {
+                                        cv::Mat nv12(h * 3 / 2, w, CV_8UC1, map.data);
+                                        cv::cvtColor(nv12, frame, cv::COLOR_YUV2BGR_NV12);
+                                        break;
+                                    }
+                                    case GST_VIDEO_FORMAT_RGB: {
+                                        cv::Mat rgb(h, w, CV_8UC3, map.data);
+                                        cv::cvtColor(rgb, frame, cv::COLOR_RGB2BGR);
+                                        break;
+                                    }
+                                    case GST_VIDEO_FORMAT_RGBA: {
+                                        cv::Mat rgba(h, w, CV_8UC4, map.data);
+                                        cv::cvtColor(rgba, frame, cv::COLOR_RGBA2BGR);
+                                        break;
+                                    }
+                                    case GST_VIDEO_FORMAT_I420: {
+                                        cv::Mat yuv(h * 3 / 2, w, CV_8UC1, map.data);
+                                        cv::cvtColor(yuv, frame, cv::COLOR_YUV2BGR_I420);
+                                        break;
+                                    }
+                                    default:
+                                        // Just wrap it if format is unknown to keep it safe
+                                        frame = cv::Mat(1, map.size, CV_8UC1, map.data);
+                                        break;
+                                }
+                                if (!frame.empty()) {
+                                    detector->detect(frame);
+                                }
+                            }
+                            gst_caps_unref(caps);
+                        }
+                        gst_buffer_unmap(buffer, &map);
+                    }
+                }
+            }
+        }
     }
 
     return GST_PAD_PROBE_OK;
