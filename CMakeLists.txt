@@ -5,6 +5,51 @@
 cmake_minimum_required(VERSION 3.25)
 
 # ----------------------------------------------------------------------------
+# Android DBus Bypass Macro
+# ----------------------------------------------------------------------------
+macro(find_package)
+    if(ANDROID)
+        if("${ARGV0}" STREQUAL "Qt6DBus")
+            message(STATUS "Android build: Bypassing search for Qt6DBus.")
+            set(Qt6DBus_FOUND TRUE)
+            if(NOT TARGET Qt6::DBus)
+                add_library(Qt6::DBus INTERFACE IMPORTED)
+            endif()
+        elseif("${ARGV0}" STREQUAL "Qt6" AND "DBus" IN_LIST ARGN)
+            message(STATUS "Android build: Stripping DBus component from Qt6 search.")
+            set(FP_ARGS "${ARGN}")
+            list(REMOVE_ITEM FP_ARGS "DBus")
+            _find_package(Qt6 ${FP_ARGS})
+            set(Qt6DBus_FOUND TRUE)
+            set(Qt6_DBus_FOUND TRUE)
+            if(NOT TARGET Qt6::DBus)
+                add_library(Qt6::DBus INTERFACE IMPORTED)
+            endif()
+        else()
+            _find_package(${ARGV})
+        endif()
+    else()
+        _find_package(${ARGV})
+    endif()
+endmacro()
+
+# ----------------------------------------------------------------------------
+# Android Zstd Resource Compression Bypass
+# ----------------------------------------------------------------------------
+# Force all RCC calls (both CMake AUTORCC and manual qt_add_resources) to use
+# zlib compression instead of Zstandard (zstd) on Android. The host RCC compiler
+# may support Zstd, but target Android Qt libraries lack Zstd decompression support,
+# causing undefined symbol errors (qt_resourceFeatureZstd) during linking.
+if(ANDROID)
+    message(STATUS "Android build: Overriding RCC compression to use zlib (disabling Zstandard).")
+    set(CMAKE_AUTORCC_OPTIONS "--compress-algo" "zlib")
+    
+    function(qt_add_resources target name)
+        _qt_add_resources(${target} ${name} ${ARGN} OPTIONS "--compress-algo" "zlib")
+    endfunction()
+endif()
+
+# ----------------------------------------------------------------------------
 # CMake Module Paths
 # ----------------------------------------------------------------------------
 list(APPEND CMAKE_MODULE_PATH

@@ -4,6 +4,39 @@ Item {
     id: overlayRoot
     anchors.fill: parent
 
+    // Permanent center aiming crosshair
+    Item {
+        anchors.centerIn: parent
+        width: 40
+        height: 40
+        z: 100 // Ensure it's above the AI detections
+
+        // Horizontal line
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width
+            height: 2
+            color: Qt.rgba(1, 0, 0, 0.75) // Semi-transparent red
+        }
+        
+        // Vertical line
+        Rectangle {
+            anchors.centerIn: parent
+            width: 2
+            height: parent.height
+            color: Qt.rgba(1, 0, 0, 0.75) // Semi-transparent red
+        }
+        
+        // Center dot
+        Rectangle {
+            anchors.centerIn: parent
+            width: 4
+            height: 4
+            radius: 2
+            color: Qt.rgba(0, 1, 0, 0.9) // Green center point
+        }
+    }
+
     Repeater {
         model: AIManager.detections
 

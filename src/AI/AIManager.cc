@@ -4,6 +4,9 @@
 #include <QtCore/QDebug>
 #include <QtConcurrent/QtConcurrent>
 #include <QtGui/QImage>
+#include <QStandardPaths>
+#include <QDir>
+#include <QFile>
 
 Q_LOGGING_CATEGORY(AIManagerLog, "qgc.ai.manager")
 
@@ -22,15 +25,89 @@ AIManager::AIManager(QObject* parent)
 
 void AIManager::init()
 {
-    // Backend factory logic could go here in the future (NCNN vs ONNX)
+    // Initialize static resources packaged in QGCAI library
+    Q_INIT_RESOURCE(qgc_ai);
+
     _backend = std::make_unique<ONNXBackend>();
     
-    // Model loading abstraction - ready for Android assets migration
-    QString modelPath = QStringLiteral("/home/vinit/qgroundcontrol/AI/yolov8n.onnx");
-    if (_backend->loadModel(modelPath)) {
-        qCDebug(AIManagerLog) << "AI Backend initialized successfully.";
+    QString modelPath;
+    QString targetDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QString targetPath = targetDir + "/yolov8n.onnx";
+
+#ifdef Q_OS_ANDROID
+    // Android: Always extract from resources to writable path
+    QDir().mkpath(targetDir);
+    qDebug() << "[AIManager] Android ONNX extraction target path:" << targetPath;
+    qCDebug(AIManagerLog) << "Android ONNX extraction target path:" << targetPath;
+    
+    if (!QFile::exists(targetPath)) {
+        qDebug() << "[AIManager] Extraction needed. Copying from QRC resource ':/ai/yolov8n.onnx'...";
+        qCDebug(AIManagerLog) << "Extracting ONNX model from QRC resources...";
+        QFile resourceFile(":/ai/yolov8n.onnx");
+        if (resourceFile.copy(targetPath)) {
+            QFile::setPermissions(targetPath, QFile::ReadOwner | QFile::ReadUser | QFile::ReadGroup | QFile::ReadOther);
+            qDebug() << "[AIManager] Extraction SUCCESS. Permissions set.";
+            qCDebug(AIManagerLog) << "ONNX model extracted successfully to AppDataLocation.";
+            modelPath = targetPath;
+        } else {
+            qCritical() << "[AIManager] Extraction FAILED from ':/ai/yolov8n.onnx' to" << targetPath;
+            qCCritical(AIManagerLog) << "Failed to extract ONNX model from :/ai/yolov8n.onnx to:" << targetPath;
+        }
     } else {
-        qCCritical(AIManagerLog) << "Failed to initialize AI Backend.";
+        qDebug() << "[AIManager] Extraction skipped. Model already exists at target path.";
+        qCDebug(AIManagerLog) << "ONNX model already extracted at:" << targetPath;
+        modelPath = targetPath;
+    }
+#else
+    // Desktop (Linux): Try local relative paths first, fallback to hardcoded path, and finally QRC resource extraction
+    QStringList searchPaths;
+    searchPaths << QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../../AI/yolov8n.onnx");
+    searchPaths << QDir::cleanPath(QCoreApplication::applicationDirPath() + "/AI/yolov8n.onnx");
+    searchPaths << QStringLiteral("/home/vinit/qgroundcontrol/AI/yolov8n.onnx");
+
+    qDebug() << "[AIManager] Scanning for local ONNX model paths...";
+    for (const QString& path : searchPaths) {
+        qDebug() << "[AIManager] Checking path:" << path;
+        if (QFile::exists(path)) {
+            modelPath = path;
+            qDebug() << "[AIManager] Found local model at:" << modelPath;
+            qCDebug(AIManagerLog) << "Found local ONNX model at:" << modelPath;
+            break;
+        }
+    }
+
+    if (modelPath.isEmpty()) {
+        qDebug() << "[AIManager] No local model found. Falling back to QRC resource extraction to:" << targetPath;
+        QDir().mkpath(targetDir);
+        if (!QFile::exists(targetPath)) {
+            qDebug() << "[AIManager] Copying from QRC resource ':/ai/yolov8n.onnx'...";
+            QFile resourceFile(":/ai/yolov8n.onnx");
+            if (resourceFile.copy(targetPath)) {
+                QFile::setPermissions(targetPath, QFile::ReadOwner | QFile::ReadUser | QFile::ReadGroup | QFile::ReadOther);
+                qDebug() << "[AIManager] Extraction SUCCESS.";
+                qCDebug(AIManagerLog) << "ONNX model extracted successfully to AppDataLocation.";
+                modelPath = targetPath;
+            } else {
+                qCritical() << "[AIManager] Extraction FAILED from ':/ai/yolov8n.onnx' to" << targetPath;
+                qCCritical(AIManagerLog) << "Failed to extract ONNX model from :/ai/yolov8n.onnx to:" << targetPath;
+            }
+        } else {
+            qDebug() << "[AIManager] Extraction skipped. Model already exists at target path.";
+            qCDebug(AIManagerLog) << "ONNX model already extracted at:" << targetPath;
+            modelPath = targetPath;
+        }
+    }
+#endif
+
+    qDebug() << "[AIManager] Final ONNX model path chosen for backend load:" << modelPath;
+    qCDebug(AIManagerLog) << "Final ONNX model path chosen for backend load:" << modelPath;
+
+    if (!modelPath.isEmpty() && _backend->loadModel(modelPath)) {
+        qDebug() << "[AIManager] AI Backend initialized successfully.";
+        qCDebug(AIManagerLog) << "AI Backend initialized successfully with model:" << modelPath;
+    } else {
+        qCritical() << "[AIManager] Failed to initialize AI Backend.";
+        qCCritical(AIManagerLog) << "Failed to initialize AI Backend with model:" << modelPath;
     }
 }
 

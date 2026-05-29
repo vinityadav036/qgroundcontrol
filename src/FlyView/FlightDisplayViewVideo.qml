@@ -228,5 +228,25 @@ Item {
             }
             property int zoom: 0
         }
+
+        // --- Android Render Path Debug Overlay ---
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.color: "red"
+            border.width: 8
+            z: 99999
+            visible: _showStreamLoader || _showUvcLoader
+        }
+
+        Rectangle {
+            width: 40
+            height: 40
+            radius: 20
+            color: "lime"
+            anchors.centerIn: parent
+            z: 99999
+            visible: _showStreamLoader || _showUvcLoader
+        }
     }
 }

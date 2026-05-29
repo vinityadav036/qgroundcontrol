@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/ai">
+        <file alias="yolov8n.onnx">../../AI/yolov8n.onnx</file>
+    </qresource>
+</RCC>

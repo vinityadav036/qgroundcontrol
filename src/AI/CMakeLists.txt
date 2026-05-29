@@ -11,9 +11,10 @@ add_library(QGCAI STATIC
     ONNXBackend.h
     ONNXBackend.cc
     DetectionTypes.h
+    qgc_ai.qrc
 )
 
-set_target_properties(QGCAI PROPERTIES AUTOMOC ON)
+set_target_properties(QGCAI PROPERTIES AUTOMOC ON AUTORCC ON)
 
 if(ANDROID)
     set(ONNX_INCLUDE_DIR "$ENV{HOME}/onnxruntime-android-1.21.0/headers")
