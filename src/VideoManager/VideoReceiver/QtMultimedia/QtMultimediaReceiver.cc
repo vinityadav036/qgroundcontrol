@@ -1,5 +1,6 @@
 #include "QtMultimediaReceiver.h"
 #include "QGCLoggingCategory.h"
+#include "AI/AIManager.h"
 
 #include <QtMultimedia/QMediaCaptureSession>
 #include <QtMultimedia/QMediaFormat>
@@ -211,6 +212,15 @@ void QtMultimediaReceiver::startDecoding(void *sink)
     _videoFrameUpdater = connect(_videoSink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
         if (frame.isValid()) {
             _frameTimer.start();
+            
+            QImage img = frame.toImage();
+            if (!img.isNull()) {
+                img = img.convertToFormat(QImage::Format_RGBA8888);
+                auto& aiManager = AIManager::instance();
+                qCDebug(QtMultimediaReceiverLog) << "QtMultimedia AI frame received" << img.width() << "x" << img.height() << "format: RGBA";
+                aiManager.detect(img.constBits(), img.sizeInBytes(), img.width(), img.height(), AIManager::VideoFormat::RGBA);
+                qCDebug(QtMultimediaReceiverLog) << "AIManager dispatch confirmation from QtMultimedia";
+            }
         }
     });
     _rhi = _videoSink->rhi();
