@@ -1,3 +1,7 @@
+# basic information for you sir
+/*qgroundcontrol/src/AI/detect.py is my project which i used for detecting vehicles in video feed
+which is now integrated in qgroundcontrol that is i am trying to run this on android device but it is not working. */
+
 # QGroundControl (QGC) - Next-Generation Ground Control Station with Embedded AI
 
 QGroundControl is a state-of-the-art, cross-platform Ground Control Station (GCS) for unmanned autonomous vehicles (UAVs). It provides fully-featured flight control, mission planning, and parameters setup for MAVLink-compatible autopilots (such as PX4 and ArduPilot). 
